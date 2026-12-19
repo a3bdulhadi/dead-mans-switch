@@ -3,7 +3,12 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { processPacketQueue, DEFAULT_QUEUE_DIR } = require("./queueRelayer");
-const { saveLocalEscrow, DEFAULT_BUNDLE_PATH } = require("./releaseBuilder");
+const {
+  saveLocalEscrow,
+  saveCaseEscrow,
+  loadAllCaseEscrows,
+  DEFAULT_BUNDLE_PATH,
+} = require("./releaseBuilder");
 
 const STAGE_NAMES = {
   0: "SAFE",
@@ -110,6 +115,25 @@ function createBridgeServer({
         });
       }
 
+      // 1b. List Multi-Case Metadata + Live On-Chain Toggle (Public read-only, NO keys exposed)
+      if (req.method === "GET" && req.url === "/cases") {
+        const storedCases = loadAllCaseEscrows();
+        const results = [];
+
+        for (const item of storedCases) {
+          const onChain = await contract.cases(item.caseId);
+          results.push({
+            caseId: Number(item.caseId),
+            label: item.label || `Case #${item.caseId}`,
+            evidenceHash: item.evidenceHash,
+            releaseEnabled: Boolean(onChain.releaseEnabled),
+            existsOnChain: Boolean(onChain.exists),
+          });
+        }
+
+        return sendJson(res, 200, { ok: true, cases: results });
+      }
+
       // Enforce Bearer token on sensitive/mutating endpoints when configured
       if (!isAuthorized(req, authToken)) {
         return sendJson(res, 401, {
@@ -156,7 +180,7 @@ function createBridgeServer({
         });
       }
 
-      // 3. Seed Local Key Escrow from PWA
+      // 3. Seed Local Key Escrow from PWA (supports v1.0.0 single-file & v2 multi-case)
       if (req.method === "POST" && req.url === "/escrow") {
         const body = await readJsonBody(req);
         if (!body.evidenceHash || !body.keyBase64 || !body.ivBase64) {
@@ -166,10 +190,41 @@ function createBridgeServer({
           });
         }
 
+        if (body.caseId !== undefined && body.caseId !== null) {
+          const savedCase = saveCaseEscrow(body);
+          return sendJson(res, 200, {
+            ok: true,
+            caseId: savedCase.caseId,
+            label: savedCase.label,
+            evidenceHash: savedCase.evidenceHash,
+          });
+        }
+
         const saved = saveLocalEscrow(body);
         return sendJson(res, 200, {
           ok: true,
           evidenceHash: saved.evidenceHash,
+        });
+      }
+
+      // 3b. Toggle a Specific Case's releaseEnabled Flag On-Chain
+      if (req.method === "POST" && req.url === "/cases/toggle") {
+        const body = await readJsonBody(req);
+        if (body.caseId === undefined || body.caseId === null || typeof body.enabled !== "boolean") {
+          return sendJson(res, 400, {
+            ok: false,
+            error: "Missing required fields (caseId, enabled boolean)",
+          });
+        }
+
+        const tx = await contract.setCaseReleaseEnabled(Number(body.caseId), body.enabled);
+        await tx.wait();
+
+        return sendJson(res, 200, {
+          ok: true,
+          caseId: Number(body.caseId),
+          releaseEnabled: body.enabled,
+          txHash: tx.hash,
         });
       }
 

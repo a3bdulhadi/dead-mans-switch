@@ -29,11 +29,23 @@ contract DeadMansSwitch {
     bytes32 public immutable DOMAIN_SEPARATOR;
     uint256 public nonce;
 
+    // Multi-Case Evidence Management (Per-Case Selective Release)
+    struct EvidenceCase {
+        bytes32 evidenceHash;
+        bool releaseEnabled;
+        bool exists;
+    }
+
+    mapping(uint256 => EvidenceCase) public cases;
+    uint256 public caseCount;
+
     // Events for audit log and release agent monitoring
     event EvidenceRegistered(address indexed owner, bytes32 indexed evidenceHash, uint256 timestamp);
     event CheckedIn(address indexed owner, uint256 indexed nonce, uint256 timestamp);
     event DuressSignaled(address indexed owner, uint256 indexed nonce, uint256 timestamp);
     event Released(address indexed triggeredBy, uint256 timestamp);
+    event CaseRegistered(uint256 indexed caseId, bytes32 indexed evidenceHash, bool releaseEnabled, uint256 timestamp);
+    event CaseToggleUpdated(uint256 indexed caseId, bool releaseEnabled, uint256 timestamp);
 
     modifier onlyOwner() {
         require(msg.sender == owner, "Not owner");
@@ -59,12 +71,38 @@ contract DeadMansSwitch {
         emit CheckedIn(msg.sender, 0, block.timestamp);
     }
 
-    // Store the keccak256 hash of the encrypted evidence file
+    // Store the keccak256 hash of the encrypted evidence file (v1.0.0 compatible)
     function registerEvidence(bytes32 _evidenceHash) external onlyOwner {
         require(!released, "Already released");
         require(_evidenceHash != bytes32(0), "Invalid evidence hash");
         evidenceHash = _evidenceHash;
         emit EvidenceRegistered(msg.sender, _evidenceHash, block.timestamp);
+    }
+
+    // Register a new evidence case with its own release toggle
+    function registerCase(bytes32 _evidenceHash, bool _releaseEnabled) external onlyOwner returns (uint256) {
+        require(!released, "Already released");
+        require(_evidenceHash != bytes32(0), "Invalid evidence hash");
+
+        uint256 caseId = caseCount;
+        cases[caseId] = EvidenceCase({
+            evidenceHash: _evidenceHash,
+            releaseEnabled: _releaseEnabled,
+            exists: true
+        });
+        caseCount++;
+
+        emit CaseRegistered(caseId, _evidenceHash, _releaseEnabled, block.timestamp);
+        return caseId;
+    }
+
+    // Toggle whether a specific case is armed for Day-5 auto-release
+    function setCaseReleaseEnabled(uint256 _caseId, bool _enabled) external onlyOwner {
+        require(!released, "Already released");
+        require(cases[_caseId].exists, "Case not found");
+
+        cases[_caseId].releaseEnabled = _enabled;
+        emit CaseToggleUpdated(_caseId, _enabled, block.timestamp);
     }
 
     // 4-rule stage function

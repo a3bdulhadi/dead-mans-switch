@@ -3,7 +3,11 @@ const DMS_ABI = [
   "function lastCheckIn() view returns (uint256)",
   "function nonce() view returns (uint256)",
   "function evidenceHash() view returns (bytes32)",
+  "function caseCount() view returns (uint256)",
+  "function cases(uint256) view returns (bytes32 evidenceHash, bool releaseEnabled, bool exists)",
   "function registerEvidence(bytes32 _evidenceHash) external",
+  "function registerCase(bytes32 _evidenceHash, bool _releaseEnabled) external returns (uint256)",
+  "function setCaseReleaseEnabled(uint256 _caseId, bool _enabled) external",
   "function checkInWithSignature(uint256 _nonce, uint256 _deadline, bool _duress, uint8 v, bytes32 r, bytes32 s) external"
 ];
 
@@ -32,6 +36,25 @@ async function registerEvidenceOnChain({ rpcUrl, contractAddress, evidenceHash }
   return { txHash: receipt.hash };
 }
 
+async function registerCaseOnChain({ rpcUrl, contractAddress, evidenceHash, releaseEnabled }) {
+  const provider = new ethers.JsonRpcProvider(rpcUrl);
+  const ownerSigner = await provider.getSigner(0);
+  const contract = new ethers.Contract(contractAddress, DMS_ABI, ownerSigner);
+  const nextCaseId = Number(await contract.caseCount());
+  const tx = await contract.registerCase(evidenceHash, Boolean(releaseEnabled));
+  const receipt = await tx.wait();
+  return { txHash: receipt.hash, caseId: nextCaseId };
+}
+
+async function toggleCaseReleaseOnChain({ rpcUrl, contractAddress, caseId, enabled }) {
+  const provider = new ethers.JsonRpcProvider(rpcUrl);
+  const ownerSigner = await provider.getSigner(0);
+  const contract = new ethers.Contract(contractAddress, DMS_ABI, ownerSigner);
+  const tx = await contract.setCaseReleaseEnabled(BigInt(caseId), Boolean(enabled));
+  const receipt = await tx.wait();
+  return { txHash: receipt.hash };
+}
+
 async function sendSignedCheckIn({ rpcUrl, contractAddress, nonce, deadline, duress, v, r, s }) {
   const provider = new ethers.JsonRpcProvider(rpcUrl);
   const sender = await provider.getSigner(0);
@@ -55,6 +78,7 @@ async function sendSignedCheckIn({ rpcUrl, contractAddress, nonce, deadline, dur
     nonce: state.nonce,
   };
 }
+
 async function fastForwardChain(rpcUrl, seconds) {
   const provider = new ethers.JsonRpcProvider(rpcUrl);
   await provider.send("evm_increaseTime", [Number(seconds)]);
