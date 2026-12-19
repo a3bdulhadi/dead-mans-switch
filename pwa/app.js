@@ -9,6 +9,7 @@ if ("serviceWorker" in navigator) {
 
 const RPC_STORAGE = "dms_rpc_url_v1";
 const CONTRACT_STORAGE = "dms_contract_addr_v1";
+const BRIDGE_URL = "http://127.0.0.1:8787";
 const ALERT_SECONDS = 2 * 24 * 60 * 60;
 
 const statusEl = document.getElementById("status");
@@ -23,6 +24,9 @@ const fileSearchBtn = document.getElementById("fileSearchBtn");
 const fileSearchBox = document.getElementById("fileSearchBox");
 const fileSearchStatus = document.getElementById("fileSearchStatus");
 const fileSearchDetails = document.getElementById("fileSearchDetails");
+
+const casesList = document.getElementById("casesList");
+const refreshCasesBtn = document.getElementById("refreshCasesBtn");
 
 const decryptFileInput = document.getElementById("decryptFileInput");
 const decryptKeyInput = document.getElementById("decryptKeyInput");
@@ -50,6 +54,13 @@ let lastCheckInUnix = 0;
 rpcInput.value = localStorage.getItem(RPC_STORAGE) || "http://127.0.0.1:8545";
 contractInput.value = localStorage.getItem(CONTRACT_STORAGE) || "";
 statusEl.textContent = `Ready (ethers ${ethers.version})`;
+
+function getBridgeHeaders() {
+  const token = localStorage.getItem("bridgeToken") || "";
+  const headers = { "Content-Type": "application/json" };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  return headers;
+}
 
 function formatDuration(sec) {
   if (sec <= 0) return "0h 0m (ALERT due)";
@@ -123,9 +134,9 @@ function bytesToBase64(bytes) {
 
 async function publishToSiteFolder(encFileName, encryptedBytes, evidenceHash, keyBase64) {
   try {
-    const res = await fetch("http://127.0.0.1:8787/publish-evidence", {
+    const res = await fetch(`${BRIDGE_URL}/publish-evidence`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: getBridgeHeaders(),
       body: JSON.stringify({
         fileName: encFileName,
         dataBase64: bytesToBase64(encryptedBytes),
@@ -138,6 +149,103 @@ async function publishToSiteFolder(encFileName, encryptedBytes, evidenceHash, ke
     console.warn("Bridge upload failed, falling back to download:", err);
   }
   return false;
+}
+
+async function seedCaseEscrow({ caseId, label, evidenceHash, keyBase64, ivBase64 }) {
+  try {
+    const res = await fetch(`${BRIDGE_URL}/escrow`, {
+      method: "POST",
+      headers: getBridgeHeaders(),
+      body: JSON.stringify({
+        caseId,
+        label,
+        evidenceHash,
+        keyBase64,
+        ivBase64,
+      }),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      console.warn("Escrow seed failed:", errData.error || res.status);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn("Bridge /escrow unreachable:", err);
+    return false;
+  }
+}
+
+async function loadCases() {
+  if (!casesList) return;
+  casesList.innerHTML = `<span class="muted">Loading cases...</span>`;
+  try {
+    const res = await fetch(`${BRIDGE_URL}/cases`, { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const list = Array.isArray(data.cases) ? data.cases : [];
+
+    if (list.length === 0) {
+      casesList.innerHTML = `<span class="muted">No cases registered yet. Use Protect File above to add Case #0.</span>`;
+      return;
+    }
+
+    casesList.innerHTML = "";
+    for (const c of list) {
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #e2e6ee;";
+
+      const left = document.createElement("label");
+      left.style.cssText = "display:flex;align-items:center;gap:10px;cursor:pointer;flex:1;";
+
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = Boolean(c.releaseEnabled);
+      checkbox.disabled = !c.existsOnChain;
+
+      const text = document.createElement("span");
+      text.textContent = `Case #${c.caseId}: ${c.label || "Untitled"}`;
+
+      left.appendChild(checkbox);
+      left.appendChild(text);
+
+      const badge = document.createElement("code");
+      badge.textContent = c.releaseEnabled ? "ARMED" : "VAULT ONLY";
+      badge.style.cssText = c.releaseEnabled
+        ? "color:#059669;font-weight:600;"
+        : "color:#8a94a6;font-weight:600;";
+
+      checkbox.addEventListener("change", async () => {
+        checkbox.disabled = true;
+        statusEl.textContent = `Updating Case #${c.caseId} on-chain...`;
+        try {
+          const tRes = await fetch(`${BRIDGE_URL}/cases/toggle`, {
+            method: "POST",
+            headers: getBridgeHeaders(),
+            body: JSON.stringify({ caseId: c.caseId, enabled: checkbox.checked }),
+          });
+          if (!tRes.ok) {
+            const errData = await tRes.json().catch(() => ({}));
+            throw new Error(errData.error || `HTTP ${tRes.status}`);
+          }
+          statusEl.textContent = `Case #${c.caseId} set to ${checkbox.checked ? "ARMED" : "VAULT ONLY"}`;
+          await loadCases();
+        } catch (err) {
+          console.error("Toggle failed:", err);
+          statusEl.textContent = `Toggle failed: ${err.message}`;
+          checkbox.checked = !checkbox.checked;
+          checkbox.disabled = false;
+        }
+      });
+
+      row.appendChild(left);
+      row.appendChild(badge);
+      casesList.appendChild(row);
+    }
+  } catch (err) {
+    console.warn("Could not load cases:", err);
+    casesList.innerHTML = `<span class="muted">Agent bridge offline (start Terminal 3: cd agent && npm start).</span>`;
+  }
 }
 
 async function refreshContractUI() {
@@ -268,6 +376,10 @@ if (fileSearchBtn && fileSearchInput) {
   fileSearchInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") searchUploadedFiles();
   });
+}
+
+if (refreshCasesBtn) {
+  refreshCasesBtn.addEventListener("click", loadCases);
 }
 
 decryptBtn.addEventListener("click", async () => {
@@ -447,6 +559,8 @@ sendCheckInBtn.addEventListener("click", async () => {
 });
 
 const wizardFileInput = document.getElementById("wizardFileInput");
+const caseLabelInput = document.getElementById("caseLabelInput");
+const caseArmedToggle = document.getElementById("caseArmedToggle");
 const agentKeyInput = document.getElementById("agentKeyInput");
 const runWizardBtn = document.getElementById("runWizardBtn");
 const wizardBox = document.getElementById("wizardBox");
@@ -456,6 +570,8 @@ runWizardBtn.addEventListener("click", async () => {
   const file = wizardFileInput.files[0];
   const rpcUrl = rpcInput.value.trim();
   const contractAddress = contractInput.value.trim();
+  const caseLabel = (caseLabelInput?.value || "").trim() || (file ? file.name : "Untitled Case");
+  const releaseEnabled = caseArmedToggle ? Boolean(caseArmedToggle.checked) : true;
 
   wizardOutput.classList.remove("wizard-ok", "wizard-err");
 
@@ -495,15 +611,16 @@ runWizardBtn.addEventListener("click", async () => {
   const log = [];
 
   try {
-    statusEl.textContent = "Step 1/4: Encrypting file...";
+    statusEl.textContent = "Step 1/5: Encrypting file...";
     const plainBytes = new Uint8Array(await file.arrayBuffer());
     const { encryptedBytes, keyBase64 } = await encryptBytes(plainBytes);
+    const ivBase64 = bytesToBase64(encryptedBytes.slice(0, 12));
     const hash = hashEncryptedBytes(encryptedBytes);
     log.push(`1. Encrypted (${encryptedBytes.length} bytes)`);
     log.push(`   Hash: ${hash}`);
     log.push(`   Key (save backup): ${keyBase64}`);
 
-    statusEl.textContent = "Step 2/4: Wrapping key...";
+    statusEl.textContent = "Step 2/5: Wrapping key...";
     if (!agentPubJwk) {
       const tempAgent = await crypto.subtle.generateKey(
         { name: "ECDH", namedCurve: "P-256" },
@@ -515,36 +632,54 @@ runWizardBtn.addEventListener("click", async () => {
     const envelope = await wrapKeyForAgent(keyBase64, agentPubJwk);
     log.push("2. Wrapped AES key (ECDH+HKDF+AES-GCM)");
 
-    statusEl.textContent = "Step 3/4: Registering hash on-chain...";
+    statusEl.textContent = "Step 3/5: Registering case on-chain...";
+    let registeredCaseId = null;
     try {
-      const { txHash } = await registerEvidenceOnChain({
+      const { txHash, caseId } = await registerCaseOnChain({
         rpcUrl,
         contractAddress,
         evidenceHash: hash,
+        releaseEnabled,
       });
-      log.push(`3. Hash stored on-chain (Tx: ${txHash})`);
+      registeredCaseId = caseId;
+      log.push(`3. Registered Case #${caseId} (${releaseEnabled ? "ARMED" : "VAULT ONLY"}) — Tx: ${txHash}`);
     } catch (chainErr) {
-      throw new Error("Could not store hash on-chain — is Hardhat running?");
+      throw new Error("Could not register case on-chain — did you restart & redeploy Hardhat?");
     }
 
-    statusEl.textContent = "Step 4/4: Saving to site/...";
+    statusEl.textContent = "Step 4/5: Seeding agent escrow...";
+    const escrowOk = await seedCaseEscrow({
+      caseId: registeredCaseId,
+      label: caseLabel,
+      evidenceHash: hash,
+      keyBase64,
+      ivBase64,
+    });
+    log.push(escrowOk
+      ? `4. Saved Case #${registeredCaseId} ("${caseLabel}") to agent escrow`
+      : "4. Warning: Agent bridge unreachable — escrow not saved");
+
+    statusEl.textContent = "Step 5/5: Saving to site/...";
     const encName = `${file.name}.enc`;
     const saved = await publishToSiteFolder(encName, encryptedBytes, hash, keyBase64);
     if (!saved) {
       downloadBytes(encryptedBytes, encName);
-      log.push(`4. Downloaded ${encName}`);
+      log.push(`5. Downloaded ${encName}`);
     } else {
-      log.push(`4. Saved ${encName} + release-manifest.json to site/`);
+      log.push(`5. Saved ${encName} + release-manifest.json to site/`);
     }
     const wrappedJson = new TextEncoder().encode(
-      JSON.stringify({ fileName: encName, evidenceHash: hash, envelope }, null, 2)
+      JSON.stringify({ caseId: registeredCaseId, label: caseLabel, releaseEnabled, fileName: encName, evidenceHash: hash, envelope }, null, 2)
     );
     downloadBytes(wrappedJson, "wrapped-key.json");
     log.push("   Downloaded wrapped-key.json");
 
+    if (caseLabelInput) caseLabelInput.value = "";
+    await loadCases();
+
     wizardOutput.classList.add("wizard-ok");
     wizardOutput.textContent = log.join("\n");
-    statusEl.textContent = "File protected & registered!";
+    statusEl.textContent = `Case #${registeredCaseId} protected (${releaseEnabled ? "ARMED" : "VAULT ONLY"})!`;
   } catch (err) {
     console.error("Setup Wizard failed:", err);
     log.push(`Error: ${err.message || err}`);
@@ -623,6 +758,9 @@ document.querySelectorAll(".side-tab").forEach((btn) => {
     document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
     btn.classList.add("active");
     document.getElementById(btn.dataset.tab).classList.add("active");
+    if (btn.dataset.tab === "tabVault") {
+      loadCases();
+    }
   });
 });
 
@@ -690,3 +828,4 @@ refreshQueueCount();
 if (contractInput.value.trim()) {
   refreshContractUI();
 }
+loadCases();

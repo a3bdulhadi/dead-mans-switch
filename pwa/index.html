@@ -132,6 +132,14 @@
             <label class="field-label" for="wizardFileInput">Evidence File</label>
             <input id="wizardFileInput" type="file" />
 
+            <label class="field-label" for="caseLabelInput">Case Label (local only)</label>
+            <input id="caseLabelInput" type="text" placeholder="e.g. Case A - Financial Audit" />
+
+            <label class="switch-label" for="caseArmedToggle" style="margin: 10px 0 12px; display: flex; align-items: center; gap: 8px;">
+              <input id="caseArmedToggle" type="checkbox" checked />
+              <span>Arm for Auto-Release on Day 5</span>
+            </label>
+
             <label class="field-label" for="agentKeyInput">Agent Public Key (optional)</label>
             <input id="agentKeyInput" type="text" placeholder="JWK JSON" />
 
@@ -156,6 +164,16 @@
             <input id="expectedHashInput" type="text" placeholder="0x..." />
 
             <button id="decryptBtn" type="button" class="btn btn-outline btn-full">Verify &amp; Decrypt</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head" style="display: flex; align-items: center; justify-content: space-between;">
+            <h2>Cases &amp; Selective Release</h2>
+            <button id="refreshCasesBtn" type="button" class="btn btn-outline btn-sm">Refresh</button>
+          </div>
+          <div id="casesList" class="output-box" style="margin-top: 8px;">
+            <span class="muted">No cases registered yet.</span>
           </div>
         </div>
 
