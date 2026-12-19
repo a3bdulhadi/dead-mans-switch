@@ -1,4 +1,4 @@
-const CACHE_NAME = "dms-cache-v6";
+const CACHE_NAME = "dms-cache-v18";
 const APP_SHELL = [
   "./",
   "./index.html",

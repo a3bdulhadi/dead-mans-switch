@@ -116,7 +116,30 @@ async function signCheckInTypedData({ contractAddress, chainId, nonce, duress = 
   if (!wallet) {
     throw new Error("Signing key is locked — unlock it in Chain Settings");
   }
-  const deadline = Math.floor(Date.now() / 1000) + 3600;
+
+  let effectiveNonce = Number(nonce);
+  let baseTimestamp = Math.floor(Date.now() / 1000);
+
+  if (navigator.onLine) {
+    try {
+      const rpcUrl = localStorage.getItem("dms_rpc_url_v1") || "http://127.0.0.1:8545";
+      const provider = new ethers.JsonRpcProvider(rpcUrl);
+      const block = await provider.getBlock("latest");
+      if (block && block.timestamp) {
+        baseTimestamp = Number(block.timestamp);
+      }
+      const nonceReader = new ethers.Contract(
+        contractAddress,
+        ["function nonce() view returns (uint256)"],
+        provider
+      );
+      effectiveNonce = Number(await nonceReader.nonce());
+    } catch (_) {
+      // Offline or chain unreachable — fall back to local clock and local nonce
+    }
+  }
+
+  const deadline = baseTimestamp + 3600;
 
   const domain = {
     name: "DeadMansSwitch",
@@ -134,7 +157,7 @@ async function signCheckInTypedData({ contractAddress, chainId, nonce, duress = 
   };
 
   const value = {
-    nonce: BigInt(nonce),
+    nonce: BigInt(effectiveNonce),
     deadline: BigInt(deadline),
     duress: Boolean(duress),
   };
@@ -145,7 +168,7 @@ async function signCheckInTypedData({ contractAddress, chainId, nonce, duress = 
 
   return {
     signerAddress: wallet.address,
-    nonce,
+    nonce: effectiveNonce,
     deadline,
     duress,
     v: sig.v,

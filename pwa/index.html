@@ -3,206 +3,222 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ChronoSeal</title>
+  <title>ChronoSeal — Owner Console</title>
   <link rel="manifest" href="./manifest.webmanifest" />
-  <meta name="theme-color" content="#ffffff" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <!-- LOGIN SCREEN -->
-  <section id="loginScreen" class="login-wrapper">
-    <div class="login-card">
-      <div class="login-brand">
-        <img src="./icons/icon-192.png" alt="ChronoSeal" class="brand-logo" />
-        <div>
-          <h1>ChronoSeal</h1>
-          <p class="sub">Dead Man's Switch Vault</p>
-        </div>
+  <!-- Auth Gate -->
+  <div id="loginScreen" class="auth-screen">
+    <div class="auth-card">
+      <div class="auth-logo">
+        <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" class="brand-svg animated-layers">
+          <path class="layer-bottom" d="M32 54L10 42.5C8.5 41.7 8.5 39.5 10 38.7L14 36.6L32 46L50 36.6L54 38.7C55.5 39.5 55.5 41.7 54 42.5L32 54Z" fill="#141824"/>
+          <path class="layer-mid" d="M32 42L10 30.5C8.5 29.7 8.5 27.5 10 26.7L14 24.6L32 34L50 24.6L54 26.7C55.5 27.5 55.5 29.7 54 30.5L32 42Z" fill="#9AA0AC"/>
+          <path class="layer-top" d="M32 30L10 18.5C8.5 17.7 8.5 15.5 10 14.7L32 4L54 14.7C55.5 15.5 55.5 17.7 54 18.5L32 30Z" fill="#141824"/>
+        </svg>
       </div>
-
-      <h2 id="loginTitle">Sign in to your vault</h2>
-      <p id="loginSub" class="sub">Enter your vault passphrase to unlock your signing key.</p>
-
-      <label for="loginPassInput" class="label">Vault Passphrase (min 6 characters)</label>
-      <input type="password" id="loginPassInput" placeholder="Enter passphrase..." />
-      <p id="loginError" class="login-error hidden"></p>
-
-      <button id="loginBtn" type="button" class="btn-primary">Sign In</button>
-
-      <div class="login-footer">
-        <a href="../site/index.html" class="nav-link">Open Public Archive &rarr;</a>
+      <h1 id="loginTitle" class="auth-title">Sign in</h1>
+      <p id="loginSub" class="auth-sub">Enter passphrase to unlock keystore.</p>
+      <div class="field">
+        <input id="loginPassInput" type="password" placeholder="Passphrase" autocomplete="current-password" />
       </div>
+      <p id="loginError" class="error-text hidden"></p>
+      <button id="loginBtn" type="button" class="btn btn-primary btn-full">Unlock Vault</button>
     </div>
-  </section>
+  </div>
 
-  <!-- MAIN APP (hidden until signed in) -->
-  <div id="appShell" class="hidden">
-    <header class="navbar">
-      <div class="nav-inner">
+  <!-- Main Dashboard -->
+  <div id="appShell" class="app-shell hidden">
+    <header class="topbar">
+      <div class="topbar-inner">
         <div class="brand">
-          <img src="./icons/icon-192.png" alt="ChronoSeal" class="brand-logo" />
+          <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" class="brand-svg-sm">
+            <path d="M32 54L10 42.5C8.5 41.7 8.5 39.5 10 38.7L14 36.6L32 46L50 36.6L54 38.7C55.5 39.5 55.5 41.7 54 42.5L32 54Z" fill="#141824"/>
+            <path d="M32 42L10 30.5C8.5 29.7 8.5 27.5 10 26.7L14 24.6L32 34L50 24.6L54 26.7C55.5 27.5 55.5 29.7 54 30.5L32 42Z" fill="#9AA0AC"/>
+            <path d="M32 30L10 18.5C8.5 17.7 8.5 15.5 10 14.7L32 4L54 14.7C55.5 15.5 55.5 17.7 54 18.5L32 30Z" fill="#141824"/>
+          </svg>
           <span class="brand-name">ChronoSeal</span>
         </div>
 
-        <nav class="nav-tabs">
-          <button type="button" class="side-tab active" data-tab="tab-dashboard">Check-In</button>
-          <button type="button" class="side-tab" data-tab="tab-vault">Vault</button>
-          <button type="button" class="side-tab" data-tab="tab-chain">Settings</button>
-          <a href="../site/index.html" class="nav-link">Public Archive &rarr;</a>
+        <nav class="nav-tabs" aria-label="Main">
+          <button type="button" class="side-tab active" data-tab="tabCheckIn">Check-In</button>
+          <button type="button" class="side-tab" data-tab="tabVault">Vault</button>
+          <button type="button" class="side-tab" data-tab="tabSettings">Settings</button>
+          <a class="nav-link" href="../site/index.html">Archive ↗</a>
         </nav>
 
-        <div class="nav-right" style="display:flex; align-items:center; gap:0.65rem;">
-          <div id="stageBadge" class="stage-badge stage-unknown">Not Connected</div>
-          <button id="logoutBtn" type="button" class="btn-outline" style="padding:0.4rem 0.8rem; font-size:0.82rem;">Lock &amp; Sign Out</button>
+        <div class="topbar-right">
+          <span id="stageBadge" class="stage-badge stage-unknown">UNKNOWN</span>
+          <button id="logoutBtn" type="button" class="btn btn-ghost btn-sm">Lock</button>
         </div>
       </div>
     </header>
 
     <main class="container">
-      <p id="status" class="status-banner">Loading...</p>
+      <div class="status-bar">
+        <span class="status-dot"></span>
+        <span id="status">Initializing...</span>
+      </div>
 
       <!-- TAB 1: CHECK-IN -->
-      <div id="tab-dashboard" class="tab-panel active">
-        <section class="hero-card">
-          <div class="hero-top">
-            <div>
-              <h1>Daily Check-In</h1>
-              <p class="sub">Confirm you are safe to keep your sealed files private.</p>
+      <section id="tabCheckIn" class="tab-panel active">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label">Last Check-In</span>
+            <strong id="lastCheckInText" class="kpi-value">—</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Next Alert</span>
+            <strong id="countdownText" class="kpi-value">—</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Offline Queue</span>
+            <strong id="queueText" class="kpi-value">Queued: 0</strong>
+          </div>
+        </div>
+
+        <div class="card card-accent">
+          <div class="card-head">
+            <h2>Daily Check-In</h2>
+          </div>
+          <div class="inline-row">
+            <input id="pinInput" type="password" inputmode="numeric" maxlength="8" placeholder="Enter PIN" />
+            <button id="sendCheckInBtn" type="button" class="btn btn-primary">Check In Now</button>
+            <button id="syncQueueBtn" type="button" class="btn btn-outline">Sync</button>
+          </div>
+          <div id="checkInBox" class="output-box hidden">
+            <div class="kv"><span>Signer</span><code id="signerAddressOutput">—</code></div>
+            <div class="kv"><span>Proof</span><code id="sigOutput">—</code></div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <h2>Travel Pause</h2>
             </div>
-            <div class="stats-inline">
-              <div class="mini-stat">
-                <span>Last Check-In</span>
-                <strong id="lastCheckInText">—</strong>
-              </div>
-              <div class="mini-stat">
-                <span>Next Alert In</span>
-                <strong id="countdownText">—</strong>
-              </div>
-              <div class="mini-stat">
-                <span>Offline Queue</span>
-                <strong id="queueText">Queued: 0</strong>
-              </div>
+            <div class="inline-row">
+              <input id="pauseDaysInput" type="number" min="1" max="7" placeholder="Days (1–7)" />
+              <button id="pauseBtn" type="button" class="btn btn-outline">Set Pause</button>
+            </div>
+            <div id="pauseBox" class="output-box hidden">
+              <code id="pauseOutput"></code>
             </div>
           </div>
 
-          <div class="checkin-bar">
-            <input type="password" id="pinInput" placeholder="Enter PIN (1234 normal · 9999 duress)" />
-            <button id="sendCheckInBtn" type="button" class="btn-primary">Check In Now</button>
-            <button id="syncQueueBtn" type="button" class="btn-outline">Sync</button>
-          </div>
-
-          <div class="demo-bar">
-            <label class="demo-toggle">
-              <input type="checkbox" id="demoModeToggle" />
-              <span>Demo Controls</span>
-            </label>
-            <div id="demoControls" class="demo-controls hidden">
-              <button id="ff2dBtn" type="button" class="btn-outline">Skip +2 Days (Alert)</button>
-              <button id="ff3dBtn" type="button" class="btn-outline">Skip +3 Days (Release)</button>
+          <div class="card">
+            <div class="card-head">
+              <h2>Trustee Vouch</h2>
+            </div>
+            <div class="vouch-row">
+              <span class="muted">Emergency check-in portal</span>
+              <a href="./vouch.html" class="btn btn-outline btn-sm">Open ↗</a>
             </div>
           </div>
-        </section>
-      </div>
+        </div>
+      </section>
 
       <!-- TAB 2: VAULT -->
-      <div id="tab-vault" class="tab-panel">
+      <section id="tabVault" class="tab-panel">
         <div class="grid-2">
-          <section class="card dev-card">
-            <h2>Protect a New File</h2>
-            <p class="sub">Locks your file locally and registers its fingerprint on the blockchain.</p>
-            <label for="wizardFileInput" class="label">Choose file</label>
-            <input type="file" id="wizardFileInput" />
-
-            <label for="agentKeyInput" class="label">Agent Public Key (optional)</label>
-            <input type="text" id="agentKeyInput" placeholder="Leave blank for test mode" />
-
-            <button id="runWizardBtn" type="button" class="btn-primary">Encrypt &amp; Protect File</button>
-
-            <div id="wizardBox" class="result hidden">
-              <code id="wizardOutput"></code>
+          <div class="card card-accent">
+            <div class="card-head">
+              <h2>Protect File</h2>
             </div>
-          </section>
+            <label class="field-label" for="wizardFileInput">Evidence File</label>
+            <input id="wizardFileInput" type="file" />
 
-          <section class="card dev-card">
-            <h2>Open an Encrypted File</h2>
-            <p class="sub">Verify the file has not been altered and decrypt it in your browser.</p>
-            <label for="decryptFileInput" class="label">Encrypted (.enc) file</label>
-            <input type="file" id="decryptFileInput" />
+            <label class="field-label" for="agentKeyInput">Agent Public Key (optional)</label>
+            <input id="agentKeyInput" type="text" placeholder="JWK JSON" />
 
-            <label for="decryptKeyInput" class="label">Decryption Key</label>
-            <input type="text" id="decryptKeyInput" placeholder="Paste key..." />
+            <button id="runWizardBtn" type="button" class="btn btn-primary btn-full">Encrypt &amp; Protect File</button>
 
-            <label for="expectedHashInput" class="label">Verification Hash (optional)</label>
-            <input type="text" id="expectedHashInput" placeholder="0x..." />
+            <div id="wizardBox" class="output-box hidden">
+              <pre id="wizardOutput" class="mono-pre"></pre>
+            </div>
+          </div>
 
-            <button id="decryptBtn" type="button" class="btn-primary">Verify &amp; Decrypt</button>
-          </section>
+          <div class="card">
+            <div class="card-head">
+              <h2>Verify &amp; Decrypt</h2>
+            </div>
+            <label class="field-label" for="decryptFileInput">Encrypted File (.enc)</label>
+            <input id="decryptFileInput" type="file" />
+
+            <label class="field-label" for="decryptKeyInput">Decryption Key</label>
+            <input id="decryptKeyInput" type="text" placeholder="Base64 key" />
+
+            <label class="field-label" for="expectedHashInput">Expected Hash (optional)</label>
+            <input id="expectedHashInput" type="text" placeholder="0x..." />
+
+            <button id="decryptBtn" type="button" class="btn btn-outline btn-full">Verify &amp; Decrypt</button>
+          </div>
         </div>
 
-        <section class="card dev-card">
-          <h2>Quick Encrypt (Testing Only)</h2>
-          <div class="inline-form">
-            <input type="file" id="fileInput" />
-            <button id="encryptBtn" type="button" class="btn-outline">Encrypt &amp; Download</button>
+        <div class="card">
+          <div class="card-head">
+            <h2>Search Uploaded Files</h2>
           </div>
-          <div id="resultBox" class="result hidden">
-            <p class="result-label">File Hash</p>
-            <code id="hashOutput"></code>
-            <p class="result-label">One-Time Key</p>
-            <code id="keyOutput"></code>
+          <div class="inline-row">
+            <input id="fileSearchInput" type="text" placeholder="Enter filename (e.g. report.pdf) or hash..." />
+            <button id="fileSearchBtn" type="button" class="btn btn-outline">Search</button>
           </div>
-        </section>
-      </div>
+          <div id="fileSearchBox" class="output-box hidden">
+            <div class="kv"><span>Status</span><code id="fileSearchStatus">—</code></div>
+            <div class="kv"><span>Match</span><code id="fileSearchDetails">—</code></div>
+          </div>
+        </div>
+      </section>
 
       <!-- TAB 3: SETTINGS -->
-      <div id="tab-chain" class="tab-panel">
-        <div class="grid-2">
-          <section class="card dev-card">
-            <h2>Network Connection</h2>
-            <label for="rpcInput" class="label">Blockchain URL</label>
-            <input type="text" id="rpcInput" value="http://127.0.0.1:8545" />
+      <section id="tabSettings" class="tab-panel">
+        <div class="card">
+          <div class="card-head">
+            <h2>Change Passphrase</h2>
+          </div>
+          <label class="field-label" for="oldPassInput">Current Passphrase</label>
+          <input id="oldPassInput" type="password" placeholder="Current passphrase" />
 
-            <label for="contractInput" class="label">Contract Address</label>
-            <input type="text" id="contractInput" placeholder="0x..." />
+          <label class="field-label" for="walletPassInput">New Passphrase</label>
+          <input id="walletPassInput" type="password" placeholder="Min 6 characters" />
 
-            <div class="btn-row">
-              <button id="refreshStageBtn" type="button" class="btn-primary">Connect &amp; Refresh</button>
-              <button id="genKeyBtn" type="button" class="btn-outline">Check Key Status</button>
-            </div>
-          </section>
-
-          <section class="card dev-card">
-            <h2>Key Passphrase</h2>
-            <p class="sub">Lock or unlock your signing key on this device.</p>
-            <label for="walletPassInput" class="label">Passphrase (min 6 characters)</label>
-            <input type="password" id="walletPassInput" placeholder="Enter passphrase..." />
-
-            <div class="btn-row">
-              <button id="lockWalletBtn" type="button" class="btn-outline">Lock Key</button>
-              <button id="unlockWalletBtn" type="button" class="btn-primary">Unlock Key</button>
-            </div>
-
-            <div id="checkInBox" class="result hidden">
-              <p class="result-label">Signer Address</p>
-              <code id="signerAddressOutput"></code>
-              <p class="result-label">Status</p>
-              <code id="sigOutput"></code>
-            </div>
-          </section>
+          <button id="lockWalletBtn" type="button" class="btn btn-primary btn-full">Update Passphrase</button>
+          <div class="hidden">
+            <button id="genKeyBtn" type="button"></button>
+            <button id="unlockWalletBtn" type="button"></button>
+          </div>
         </div>
 
-        <section class="card dev-card">
-          <h2>Travel Pause &amp; Backup</h2>
-          <div class="inline-form">
-            <input type="text" id="pauseDaysInput" value="3" placeholder="Days (1-7)" />
-            <button id="pauseBtn" type="button" class="btn-outline">Set Travel Pause</button>
-            <a href="./vouch.html" class="btn-outline link-btn">Trustee Vouch</a>
+        <details class="card accordion">
+          <summary class="accordion-summary">Advanced Network</summary>
+          <div class="accordion-body">
+            <label class="field-label" for="rpcInput">RPC URL</label>
+            <input id="rpcInput" type="text" placeholder="http://127.0.0.1:8545" />
+
+            <label class="field-label" for="contractInput">Contract Address</label>
+            <input id="contractInput" type="text" placeholder="0x..." />
+
+            <button id="refreshStageBtn" type="button" class="btn btn-outline btn-full">Save &amp; Connect</button>
           </div>
-          <div id="pauseBox" class="result hidden">
-            <code id="pauseOutput"></code>
+        </details>
+
+        <div class="card">
+          <div class="toggle-row">
+            <label class="switch-label" for="demoModeToggle">
+              <input id="demoModeToggle" type="checkbox" />
+              <span>Demo Controls</span>
+            </label>
+            <div id="demoControls" class="demo-btns hidden">
+              <button id="ff2dBtn" type="button" class="btn btn-amber btn-sm">+2d Alert</button>
+              <button id="ff3dBtn" type="button" class="btn btn-danger btn-sm">+3d Release</button>
+            </div>
           </div>
-        </section>
-      </div>
+        </div>
+      </section>
     </main>
   </div>
 

@@ -18,11 +18,11 @@ const countdownText = document.getElementById("countdownText");
 const queueText = document.getElementById("queueText");
 const syncQueueBtn = document.getElementById("syncQueueBtn");
 
-const fileInput = document.getElementById("fileInput");
-const encryptBtn = document.getElementById("encryptBtn");
-const resultBox = document.getElementById("resultBox");
-const hashOutput = document.getElementById("hashOutput");
-const keyOutput = document.getElementById("keyOutput");
+const fileSearchInput = document.getElementById("fileSearchInput");
+const fileSearchBtn = document.getElementById("fileSearchBtn");
+const fileSearchBox = document.getElementById("fileSearchBox");
+const fileSearchStatus = document.getElementById("fileSearchStatus");
+const fileSearchDetails = document.getElementById("fileSearchDetails");
 
 const decryptFileInput = document.getElementById("decryptFileInput");
 const decryptKeyInput = document.getElementById("decryptKeyInput");
@@ -39,6 +39,7 @@ const checkInBox = document.getElementById("checkInBox");
 const signerAddressOutput = document.getElementById("signerAddressOutput");
 const sigOutput = document.getElementById("sigOutput");
 
+const oldPassInput = document.getElementById("oldPassInput");
 const walletPassInput = document.getElementById("walletPassInput");
 const lockWalletBtn = document.getElementById("lockWalletBtn");
 const unlockWalletBtn = document.getElementById("unlockWalletBtn");
@@ -111,6 +112,34 @@ function downloadBytes(bytes, filename) {
   URL.revokeObjectURL(url);
 }
 
+function bytesToBase64(bytes) {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+async function publishToSiteFolder(encFileName, encryptedBytes, evidenceHash, keyBase64) {
+  try {
+    const res = await fetch("http://127.0.0.1:8787/publish-evidence", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fileName: encFileName,
+        dataBase64: bytesToBase64(encryptedBytes),
+        evidenceHash,
+        keyBase64,
+      }),
+    });
+    if (res.ok) return true;
+  } catch (err) {
+    console.warn("Bridge upload failed, falling back to download:", err);
+  }
+  return false;
+}
+
 async function refreshContractUI() {
   const rpcUrl = rpcInput.value.trim();
   const contractAddress = contractInput.value.trim();
@@ -171,30 +200,75 @@ async function syncPendingQueue() {
   }
 }
 
-encryptBtn.addEventListener("click", async () => {
-  const file = fileInput.files[0];
-  if (!file) {
-    statusEl.textContent = "Pick a file to encrypt first";
+async function searchUploadedFiles() {
+  const query = (fileSearchInput?.value || "").trim().toLowerCase();
+  if (!fileSearchBox || !fileSearchStatus || !fileSearchDetails) return;
+
+  fileSearchBox.classList.remove("hidden");
+
+  if (!query) {
+    fileSearchStatus.textContent = "Enter a filename or hash";
+    fileSearchDetails.textContent = "—";
     return;
   }
 
+  fileSearchStatus.textContent = "Searching...";
+  fileSearchDetails.textContent = "—";
+  statusEl.textContent = "Searching uploaded files...";
+
   try {
-    statusEl.textContent = "Encrypting...";
-    const plainBytes = new Uint8Array(await file.arrayBuffer());
-    const { encryptedBytes, keyBase64 } = await encryptBytes(plainBytes);
-    const hash = hashEncryptedBytes(encryptedBytes);
+    const res = await fetch(`../site/release-manifest.json?t=${Date.now()}`, {
+      cache: "no-store",
+    });
+    if (!res.ok) {
+      fileSearchStatus.textContent = "No files uploaded yet";
+      fileSearchDetails.textContent = "release-manifest.json not found";
+      statusEl.textContent = "No uploaded files found yet";
+      return;
+    }
 
-    hashOutput.textContent = hash;
-    keyOutput.textContent = keyBase64;
-    resultBox.classList.remove("hidden");
+    const manifest = await res.json();
+    const list = Array.isArray(manifest.files)
+      ? manifest.files
+      : manifest.fileName || manifest.name
+        ? [manifest]
+        : [];
 
-    downloadBytes(encryptedBytes, `${file.name}.enc`);
-    statusEl.textContent = `Encrypted ${file.name} (${encryptedBytes.length} bytes)`;
+    const matches = list.filter((f) => {
+      const name = (f.fileName || f.name || f.filename || "").toLowerCase();
+      const hash = (f.evidenceHash || f.hash || f.keccak256 || "").toLowerCase();
+      return name.includes(query) || hash.includes(query);
+    });
+
+    if (matches.length === 0) {
+      fileSearchStatus.textContent = "Not uploaded";
+      fileSearchDetails.textContent = `No match for "${fileSearchInput.value.trim()}"`;
+      statusEl.textContent = "File not found in uploaded archive";
+    } else {
+      fileSearchStatus.textContent = `Uploaded (${matches.length})`;
+      fileSearchDetails.textContent = matches
+        .map((f) => {
+          const name = f.fileName || f.name || f.filename || "unnamed";
+          const hash = f.evidenceHash || f.hash || f.keccak256 || "";
+          return hash ? `${name} (${hash.slice(0, 12)}...)` : name;
+        })
+        .join(" • ");
+      statusEl.textContent = `Found ${matches.length} matching uploaded file(s)`;
+    }
   } catch (err) {
-    console.error("Encryption failed:", err);
-    statusEl.textContent = "Encryption failed — see console";
+    console.error("Search failed:", err);
+    fileSearchStatus.textContent = "Error";
+    fileSearchDetails.textContent = "Could not read release-manifest.json";
+    statusEl.textContent = "Search failed — see console";
   }
-});
+}
+
+if (fileSearchBtn && fileSearchInput) {
+  fileSearchBtn.addEventListener("click", searchUploadedFiles);
+  fileSearchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") searchUploadedFiles();
+  });
+}
 
 decryptBtn.addEventListener("click", async () => {
   const file = decryptFileInput.files[0];
@@ -245,14 +319,29 @@ genKeyBtn.addEventListener("click", () => {
 
 lockWalletBtn.addEventListener("click", async () => {
   try {
-    const addr = await lockAndSaveWallet(walletPassInput.value);
+    const oldPass = oldPassInput.value;
+    const newPass = walletPassInput.value;
+
+    if (!oldPass) {
+      throw new Error("Enter your current passphrase");
+    }
+    if (!newPass || newPass.length < 6) {
+      throw new Error("New passphrase must be at least 6 characters");
+    }
+
+    await unlockWallet(oldPass);
+    const addr = await lockAndSaveWallet(newPass);
+
+    oldPassInput.value = "";
     walletPassInput.value = "";
     signerAddressOutput.textContent = addr;
-    sigOutput.textContent = "Key encrypted with PBKDF2 + AES-GCM";
+    sigOutput.textContent = "Passphrase updated";
     checkInBox.classList.remove("hidden");
-    statusEl.textContent = "Signing key locked with passphrase";
+    statusEl.textContent = "Passphrase updated successfully";
   } catch (err) {
-    statusEl.textContent = err.message;
+    statusEl.textContent = err.message === "Wrong passphrase"
+      ? "Current passphrase is incorrect"
+      : err.message;
   }
 });
 
@@ -412,6 +501,7 @@ runWizardBtn.addEventListener("click", async () => {
     const hash = hashEncryptedBytes(encryptedBytes);
     log.push(`1. Encrypted (${encryptedBytes.length} bytes)`);
     log.push(`   Hash: ${hash}`);
+    log.push(`   Key (save backup): ${keyBase64}`);
 
     statusEl.textContent = "Step 2/4: Wrapping key...";
     if (!agentPubJwk) {
@@ -437,13 +527,20 @@ runWizardBtn.addEventListener("click", async () => {
       throw new Error("Could not store hash on-chain — is Hardhat running?");
     }
 
-    statusEl.textContent = "Step 4/4: Downloading files...";
-    downloadBytes(encryptedBytes, `${file.name}.enc`);
+    statusEl.textContent = "Step 4/4: Saving to site/...";
+    const encName = `${file.name}.enc`;
+    const saved = await publishToSiteFolder(encName, encryptedBytes, hash, keyBase64);
+    if (!saved) {
+      downloadBytes(encryptedBytes, encName);
+      log.push(`4. Downloaded ${encName}`);
+    } else {
+      log.push(`4. Saved ${encName} + release-manifest.json to site/`);
+    }
     const wrappedJson = new TextEncoder().encode(
-      JSON.stringify({ fileName: `${file.name}.enc`, evidenceHash: hash, envelope }, null, 2)
+      JSON.stringify({ fileName: encName, evidenceHash: hash, envelope }, null, 2)
     );
     downloadBytes(wrappedJson, "wrapped-key.json");
-    log.push(`4. Downloaded ${file.name}.enc + wrapped-key.json`);
+    log.push("   Downloaded wrapped-key.json");
 
     wizardOutput.classList.add("wizard-ok");
     wizardOutput.textContent = log.join("\n");

@@ -1,0 +1,16 @@
+{
+  "fileName": "sample_evidence.txt.enc",
+  "fileUrl": "./sample_evidence.txt.enc",
+  "evidenceHash": "0x1e0d719a12aa338aa3089b0f474884eb375571e71d861e4e608ec1ed06927745",
+  "keyBase64": "lOmXnjLJibKIUosL9/IKa0xgHraxtv+c5cr8tFKH+94=",
+  "updatedAt": "2026-12-18T18:53:48.083Z",
+  "files": [
+    {
+      "fileName": "sample_evidence.txt.enc",
+      "fileUrl": "./sample_evidence.txt.enc",
+      "evidenceHash": "0x1e0d719a12aa338aa3089b0f474884eb375571e71d861e4e608ec1ed06927745",
+      "keyBase64": "lOmXnjLJibKIUosL9/IKa0xgHraxtv+c5cr8tFKH+94=",
+      "updatedAt": "2026-12-18T18:53:48.083Z"
+    }
+  ]
+}

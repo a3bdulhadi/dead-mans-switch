@@ -13,6 +13,7 @@ const STAGE_NAMES = {
 
 const RATE_WINDOW_MS = 60 * 1000;
 const MAX_REQUESTS_PER_WINDOW = 60;
+const SITE_DIR = path.resolve(__dirname, "..", "site");
 
 function sendJson(res, statusCode, payload) {
   res.writeHead(statusCode, {
@@ -30,7 +31,7 @@ function readJsonBody(req) {
     let raw = "";
     req.on("data", (chunk) => {
       raw += chunk;
-      if (raw.length > 1024 * 1024) {
+      if (raw.length > 25 * 1024 * 1024) {
         reject(new Error("Payload too large"));
       }
     });
@@ -172,7 +173,60 @@ function createBridgeServer({
         });
       }
 
-      // 4. Serve Release Bundle Only After RELEASED
+      // 4. Save Encrypted Evidence + Manifest directly into site/
+      if (req.method === "POST" && req.url === "/publish-evidence") {
+        const body = await readJsonBody(req);
+        if (!body.fileName || !body.dataBase64 || !body.evidenceHash || !body.keyBase64) {
+          return sendJson(res, 400, {
+            ok: false,
+            error: "Missing required fields (fileName, dataBase64, evidenceHash, keyBase64)",
+          });
+        }
+
+        if (!fs.existsSync(SITE_DIR)) {
+          fs.mkdirSync(SITE_DIR, { recursive: true });
+        }
+
+        const safeName = path.basename(body.fileName);
+        const encPath = path.join(SITE_DIR, safeName);
+        fs.writeFileSync(encPath, Buffer.from(body.dataBase64, "base64"));
+
+        const manifestPath = path.join(SITE_DIR, "release-manifest.json");
+        let files = [];
+        if (fs.existsSync(manifestPath)) {
+          try {
+            const existing = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+            if (Array.isArray(existing.files)) {
+              files = existing.files.filter((f) => f.fileName !== safeName);
+            } else if (existing.fileName && existing.fileName !== safeName) {
+              files = [existing];
+            }
+          } catch (_) {}
+        }
+
+        const entry = {
+          fileName: safeName,
+          fileUrl: `./${safeName}`,
+          evidenceHash: body.evidenceHash,
+          keyBase64: body.keyBase64,
+          updatedAt: new Date().toISOString(),
+        };
+        files.unshift(entry);
+
+        fs.writeFileSync(
+          manifestPath,
+          JSON.stringify({ ...entry, files }, null, 2),
+          "utf8"
+        );
+
+        return sendJson(res, 200, {
+          ok: true,
+          fileName: safeName,
+          totalFiles: files.length,
+        });
+      }
+
+      // 5. Serve Release Bundle Only After RELEASED
       if (req.method === "GET" && req.url === "/release") {
         const stageNum = Number(await contract.getStage());
         if (stageNum !== 2) {

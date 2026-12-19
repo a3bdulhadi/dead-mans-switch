@@ -37,31 +37,123 @@ async function loadDeploymentDefaults() {
     const res = await fetch("./shared/deployment.json");
     if (res.ok) {
       const data = await res.json();
-      if (data.contractAddress) contractInput.value = data.contractAddress;
-      if (data.rpcUrl) rpcInput.value = data.rpcUrl;
+      const addr = data.contractAddress || data.address;
+      if (addr) contractInput.value = addr;
+      rpcInput.value = data.rpcUrl || "http://127.0.0.1:8545";
     }
   } catch (_) {}
 }
 
-async function loadReleaseManifest(stage) {
+function triggerDownload(bytes, filename) {
+  const blob = new Blob([bytes], { type: "application/octet-stream" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+async function decryptAesGcm(packedBytes, base64Key) {
+  const rawKey = Uint8Array.from(atob(base64Key), (c) => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey("raw", rawKey, { name: "AES-GCM" }, false, [
+    "decrypt",
+  ]);
+  const iv = packedBytes.slice(0, 12);
+  const ciphertext = packedBytes.slice(12);
+  const plainBuf = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
+  return new Uint8Array(plainBuf);
+}
+
+async function decryptFromManifestItem(item) {
   try {
-    const res = await fetch("./release-manifest.json");
-    if (!res.ok) return;
+    verifyStatus.textContent = `Fetching ${item.fileName}...`;
+    const res = await fetch(`${item.fileUrl}?t=${Date.now()}`);
+    if (!res.ok) throw new Error(`Could not fetch ${item.fileUrl}`);
+    const encBytes = new Uint8Array(await res.arrayBuffer());
+    const actualHash = ethers.keccak256(encBytes);
+
+    if (item.evidenceHash && actualHash.toLowerCase() !== item.evidenceHash.toLowerCase()) {
+      verifyStatus.textContent = `HASH MISMATCH for ${item.fileName}!`;
+      return;
+    }
+
+    const plainBytes = await decryptAesGcm(encBytes, item.keyBase64);
+    const outName = item.fileName.endsWith(".enc")
+      ? item.fileName.slice(0, -4)
+      : `decrypted_${item.fileName}`;
+
+    triggerDownload(plainBytes, outName);
+    verifyStatus.textContent = `Verified & decrypted ${outName} (${plainBytes.length} bytes)`;
+  } catch (err) {
+    console.error("1-click decrypt failed:", err);
+    verifyStatus.textContent = `Decryption failed: ${err.message}`;
+  }
+}
+
+async function loadReleaseManifest(stage) {
+  if (stage !== "RELEASED") {
+    fileListOutput.textContent = "LOCKED until contract stage reaches RELEASED";
+    publishedKeyOutput.textContent = "LOCKED until contract stage reaches RELEASED";
+    return;
+  }
+
+  try {
+    const res = await fetch(`./release-manifest.json?t=${Date.now()}`);
+    if (!res.ok) {
+      fileListOutput.textContent = "No encrypted files published yet.";
+      publishedKeyOutput.textContent = "No release manifest found yet.";
+      return;
+    }
     const manifest = await res.json();
+    const files = Array.isArray(manifest.files)
+      ? manifest.files
+      : manifest.fileName
+      ? [manifest]
+      : [];
 
-    if (manifest.fileName && manifest.fileUrl) {
-      fileListOutput.innerHTML = `<a href="${manifest.fileUrl}" download>${manifest.fileName}</a>`;
-    }
-
-    if (stage === "RELEASED" && manifest.keyBase64) {
-      publishedKeyOutput.textContent = manifest.keyBase64;
-      if (!publicKeyInput.value.trim()) {
-        publicKeyInput.value = manifest.keyBase64;
-      }
+    if (files.length === 0) {
+      fileListOutput.textContent = "No encrypted files published yet.";
     } else {
-      publishedKeyOutput.textContent = "LOCKED until contract stage reaches RELEASED";
+      fileListOutput.innerHTML = "";
+      files.forEach((item) => {
+        const row = document.createElement("div");
+        row.style.display = "flex";
+        row.style.justifyContent = "space-between";
+        row.style.alignItems = "center";
+        row.style.gap = "8px";
+        row.style.padding = "6px 0";
+
+        const link = document.createElement("a");
+        link.href = item.fileUrl;
+        link.download = item.fileName;
+        link.textContent = item.fileName;
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = "Decrypt & Download";
+        btn.style.width = "auto";
+        btn.style.margin = "0";
+        btn.style.padding = "6px 12px";
+        btn.style.fontSize = "12px";
+        btn.addEventListener("click", () => decryptFromManifestItem(item));
+
+        row.appendChild(link);
+        if (item.keyBase64) row.appendChild(btn);
+        fileListOutput.appendChild(row);
+      });
     }
-  } catch (_) {}
+
+    const latestKey = (files[0] && files[0].keyBase64) || manifest.keyBase64;
+    if (latestKey) {
+      publishedKeyOutput.textContent = latestKey;
+      if (!publicKeyInput.value.trim()) {
+        publicKeyInput.value = latestKey;
+      }
+    }
+  } catch (err) {
+    console.error("Manifest load failed:", err);
+  }
 }
 
 async function refreshSite() {
@@ -94,17 +186,6 @@ async function refreshSite() {
   }
 }
 
-async function decryptAesGcm(packedBytes, base64Key) {
-  const rawKey = Uint8Array.from(atob(base64Key), (c) => c.charCodeAt(0));
-  const key = await crypto.subtle.importKey("raw", rawKey, { name: "AES-GCM" }, false, [
-    "decrypt",
-  ]);
-  const iv = packedBytes.slice(0, 12);
-  const ciphertext = packedBytes.slice(12);
-  const plainBuf = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
-  return new Uint8Array(plainBuf);
-}
-
 publicDecryptBtn.addEventListener("click", async () => {
   const file = publicEncFile.files[0];
   const keyBase64 = publicKeyInput.value.trim();
@@ -134,14 +215,7 @@ publicDecryptBtn.addEventListener("click", async () => {
       ? file.name.slice(0, -4)
       : `decrypted_${file.name}`;
 
-    const blob = new Blob([plainBytes], { type: "application/octet-stream" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = outName;
-    a.click();
-    URL.revokeObjectURL(url);
-
+    triggerDownload(plainBytes, outName);
     verifyStatus.textContent = `Verified & decrypted ${outName} (${plainBytes.length} bytes)`;
   } catch (err) {
     console.error("Public decrypt failed:", err);

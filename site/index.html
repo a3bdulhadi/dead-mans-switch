@@ -4,55 +4,55 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ChronoSeal — Public Archive</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <header class="navbar">
-    <div class="nav-inner">
+  <header class="topbar">
+    <div class="topbar-inner">
       <div class="brand">
-        <img src="../pwa/icons/icon-192.png" alt="ChronoSeal" class="brand-logo" />
+        <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" class="brand-svg-sm">
+          <path d="M32 54L10 42.5C8.5 41.7 8.5 39.5 10 38.7L14 36.6L32 46L50 36.6L54 38.7C55.5 39.5 55.5 41.7 54 42.5L32 54Z" fill="#141824"/>
+          <path d="M32 42L10 30.5C8.5 29.7 8.5 27.5 10 26.7L14 24.6L32 34L50 24.6L54 26.7C55.5 27.5 55.5 29.7 54 30.5L32 42Z" fill="#9AA0AC"/>
+          <path d="M32 30L10 18.5C8.5 17.7 8.5 15.5 10 14.7L32 4L54 14.7C55.5 15.5 55.5 17.7 54 18.5L32 30Z" fill="#141824"/>
+        </svg>
         <span class="brand-name">ChronoSeal</span>
-        <span class="brand-pill">Public Archive</span>
+        <span class="pill">Archive</span>
       </div>
 
-      <nav class="nav-tabs">
-        <a href="../pwa/index.html" class="nav-link">&larr; Owner Console</a>
-      </nav>
+      <a class="nav-link" href="../pwa/index.html">← Owner Console</a>
 
-      <div class="nav-right">
-        <div id="stageBadge" class="stage-badge stage-unknown">Checking...</div>
-      </div>
+      <span id="stageBadge" class="stage-badge stage-unknown">STAGE: LOADING</span>
     </div>
   </header>
 
   <main class="container">
-    <section class="hero-card">
-      <div class="hero-top">
-        <div>
-          <h1>Published Evidence Status</h1>
-          <p class="sub">Read-only public verification backed by the smart contract.</p>
-        </div>
-        <button id="refreshBtn" type="button" class="btn-outline">Refresh Live State</button>
+    <section class="card card-accent">
+      <div class="card-head-row">
+        <h2>Contract Status</h2>
+        <button id="refreshBtn" type="button" class="btn btn-outline btn-sm">Refresh</button>
       </div>
 
       <div class="grid-2">
         <div>
-          <label for="rpcInput" class="label">Blockchain URL</label>
-          <input type="text" id="rpcInput" value="http://127.0.0.1:8545" />
+          <label class="field-label" for="rpcInput">RPC URL</label>
+          <input id="rpcInput" type="text" placeholder="http://127.0.0.1:8545" />
         </div>
         <div>
-          <label for="contractInput" class="label">Contract Address</label>
-          <input type="text" id="contractInput" placeholder="0x..." />
+          <label class="field-label" for="contractInput">Contract Address</label>
+          <input id="contractInput" type="text" placeholder="0x..." />
         </div>
       </div>
 
-      <div class="grid-2">
-        <div class="info-box">
-          <span class="result-label">Last Owner Check-In</span>
+      <div class="grid-2 metrics-row">
+        <div class="metric-box">
+          <span class="kpi-label">Last Check-In</span>
           <code id="lastCheckInOutput">—</code>
         </div>
-        <div class="info-box">
-          <span class="result-label">On-Chain File Hash</span>
+        <div class="metric-box">
+          <span class="kpi-label">On-Chain Hash</span>
           <code id="onChainHashOutput">—</code>
         </div>
       </div>
@@ -60,31 +60,43 @@
 
     <div class="grid-2">
       <section class="card">
-        <h2>1. Sealed Evidence</h2>
-        <p class="sub">Files remain locked until the contract reaches the RELEASED stage.</p>
-        <div class="info-box">
-          <span class="result-label">Encrypted File</span>
-          <div id="fileListOutput"><code>sample-evidence.txt.enc</code></div>
+        <div class="card-head">
+          <h2>Sealed Evidence</h2>
         </div>
-        <div class="info-box">
-          <span class="result-label">Decryption Key</span>
-          <code id="publishedKeyOutput">LOCKED until contract stage reaches RELEASED</code>
+
+        <div class="output-box">
+          <div class="kv">
+            <span>Encrypted Files</span>
+            <div id="fileListOutput" class="file-list">LOCKED until contract stage reaches RELEASED</div>
+          </div>
+        </div>
+
+        <div class="output-box">
+          <div class="kv">
+            <span>Decryption Key</span>
+            <code id="publishedKeyOutput">LOCKED until contract stage reaches RELEASED</code>
+          </div>
         </div>
       </section>
 
       <section class="card">
-        <h2>2. Verify &amp; Decrypt</h2>
-        <p class="sub">Checks the file hash against the blockchain before decrypting locally.</p>
-        <label for="publicEncFile" class="label">Select (.enc) file</label>
-        <input type="file" id="publicEncFile" />
+        <div class="card-head">
+          <h2>Verify &amp; Decrypt</h2>
+        </div>
 
-        <label for="publicKeyInput" class="label">Decryption Key</label>
-        <input type="text" id="publicKeyInput" placeholder="Auto-filled on RELEASED, or paste key..." />
+        <label class="field-label" for="publicEncFile">Encrypted File (.enc)</label>
+        <input id="publicEncFile" type="file" />
 
-        <button id="publicDecryptBtn" type="button" class="btn-primary">Verify Hash &amp; Decrypt</button>
-        <div class="info-box">
-          <span class="result-label">Verification Result</span>
-          <code id="verifyStatus">Waiting for file...</code>
+        <label class="field-label" for="publicKeyInput">Decryption Key</label>
+        <input id="publicKeyInput" type="text" placeholder="Base64 key" />
+
+        <button id="publicDecryptBtn" type="button" class="btn btn-primary btn-full">Verify Hash &amp; Decrypt</button>
+
+        <div class="output-box">
+          <div class="kv">
+            <span>Status</span>
+            <code id="verifyStatus">Ready</code>
+          </div>
         </div>
       </section>
     </div>

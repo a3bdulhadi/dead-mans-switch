@@ -1,0 +1,8 @@
+﻿{
+  "liveServer.settings.ignoreFiles": [
+    "**/*.enc",
+    "**/release-manifest.json",
+    "**/queue/**",
+    "**/agent/**"
+  ]
+}
