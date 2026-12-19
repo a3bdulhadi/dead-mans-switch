@@ -25,8 +25,16 @@ const fileSearchBox = document.getElementById("fileSearchBox");
 const fileSearchStatus = document.getElementById("fileSearchStatus");
 const fileSearchDetails = document.getElementById("fileSearchDetails");
 
+const casesPinGate = document.getElementById("casesPinGate");
+const casesPinInput = document.getElementById("casesPinInput");
+const unlockCasesBtn = document.getElementById("unlockCasesBtn");
+const casesPinError = document.getElementById("casesPinError");
 const casesList = document.getElementById("casesList");
 const refreshCasesBtn = document.getElementById("refreshCasesBtn");
+const lockCasesBtn = document.getElementById("lockCasesBtn");
+
+// "locked" | "real" | "decoy"
+let casesUnlockMode = "locked";
 
 const decryptFileInput = document.getElementById("decryptFileInput");
 const decryptKeyInput = document.getElementById("decryptKeyInput");
@@ -151,7 +159,7 @@ async function publishToSiteFolder(encFileName, encryptedBytes, evidenceHash, ke
   return false;
 }
 
-async function seedCaseEscrow({ caseId, label, evidenceHash, keyBase64, ivBase64 }) {
+async function seedCaseEscrow({ caseId, label, evidenceHash, keyBase64, ivBase64, storageUri }) {
   try {
     const res = await fetch(`${BRIDGE_URL}/escrow`, {
       method: "POST",
@@ -162,6 +170,7 @@ async function seedCaseEscrow({ caseId, label, evidenceHash, keyBase64, ivBase64
         evidenceHash,
         keyBase64,
         ivBase64,
+        storageUri,
       }),
     });
     if (!res.ok) {
@@ -176,8 +185,96 @@ async function seedCaseEscrow({ caseId, label, evidenceHash, keyBase64, ivBase64
   }
 }
 
+function lockCasesView() {
+  casesUnlockMode = "locked";
+  if (casesPinInput) casesPinInput.value = "";
+  if (casesPinError) {
+    casesPinError.textContent = "";
+    casesPinError.classList.add("hidden");
+  }
+  if (casesPinGate) casesPinGate.classList.remove("hidden");
+  if (casesList) {
+    casesList.classList.add("hidden");
+    casesList.innerHTML = "";
+  }
+  if (refreshCasesBtn) refreshCasesBtn.classList.add("hidden");
+  if (lockCasesBtn) lockCasesBtn.classList.add("hidden");
+}
+
+function renderEmptyDecoyCases() {
+  if (!casesList) return;
+  casesList.innerHTML = `<span class="muted">No cases registered yet.</span>`;
+}
+
+async function unlockCasesWithPin() {
+  const pin = (casesPinInput?.value || "").trim();
+  if (casesPinError) {
+    casesPinError.textContent = "";
+    casesPinError.classList.add("hidden");
+  }
+  if (!pin) {
+    if (casesPinError) {
+      casesPinError.textContent = "Enter your check-in PIN first.";
+      casesPinError.classList.remove("hidden");
+    }
+    return;
+  }
+
+  if (unlockCasesBtn) {
+    unlockCasesBtn.disabled = true;
+    unlockCasesBtn.textContent = "Verifying...";
+  }
+
+  try {
+    const pinMode = await verifyPin(pin);
+    if (casesPinInput) casesPinInput.value = "";
+
+    if (pinMode === "invalid") {
+      if (casesPinError) {
+        casesPinError.textContent = "Invalid PIN.";
+        casesPinError.classList.remove("hidden");
+      }
+      statusEl.textContent = "Invalid PIN";
+      return;
+    }
+
+    if (casesPinGate) casesPinGate.classList.add("hidden");
+    if (casesList) casesList.classList.remove("hidden");
+    if (refreshCasesBtn) refreshCasesBtn.classList.remove("hidden");
+    if (lockCasesBtn) lockCasesBtn.classList.remove("hidden");
+
+    if (pinMode === "duress") {
+      casesUnlockMode = "decoy";
+      renderEmptyDecoyCases();
+      statusEl.textContent = "Cases unlocked";
+      return;
+    }
+
+    casesUnlockMode = "real";
+    await loadCases();
+    statusEl.textContent = "Cases unlocked";
+  } catch (err) {
+    console.error("Case unlock failed:", err);
+    if (casesPinError) {
+      casesPinError.textContent = "Could not verify PIN.";
+      casesPinError.classList.remove("hidden");
+    }
+  } finally {
+    if (unlockCasesBtn) {
+      unlockCasesBtn.disabled = false;
+      unlockCasesBtn.textContent = "Unlock Cases";
+    }
+  }
+}
+
 async function loadCases() {
   if (!casesList) return;
+  if (casesUnlockMode === "locked") return;
+  if (casesUnlockMode === "decoy") {
+    renderEmptyDecoyCases();
+    return;
+  }
+
   casesList.innerHTML = `<span class="muted">Loading cases...</span>`;
   try {
     const res = await fetch(`${BRIDGE_URL}/cases`, { cache: "no-store" });
@@ -219,15 +316,17 @@ async function loadCases() {
         checkbox.disabled = true;
         statusEl.textContent = `Updating Case #${c.caseId} on-chain...`;
         try {
-          const tRes = await fetch(`${BRIDGE_URL}/cases/toggle`, {
-            method: "POST",
-            headers: getBridgeHeaders(),
-            body: JSON.stringify({ caseId: c.caseId, enabled: checkbox.checked }),
-          });
-          if (!tRes.ok) {
-            const errData = await tRes.json().catch(() => ({}));
-            throw new Error(errData.error || `HTTP ${tRes.status}`);
+          const rpcUrl = rpcInput.value.trim();
+          const contractAddress = contractInput.value.trim();
+          if (!rpcUrl || !contractAddress) {
+            throw new Error("Enter RPC URL and Contract Address in Settings first");
           }
+          await toggleCaseReleaseOnChain({
+            rpcUrl,
+            contractAddress,
+            caseId: c.caseId,
+            enabled: checkbox.checked,
+          });
           statusEl.textContent = `Case #${c.caseId} set to ${checkbox.checked ? "ARMED" : "VAULT ONLY"}`;
           await loadCases();
         } catch (err) {
@@ -375,6 +474,20 @@ if (fileSearchBtn && fileSearchInput) {
   fileSearchBtn.addEventListener("click", searchUploadedFiles);
   fileSearchInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") searchUploadedFiles();
+  });
+}
+
+if (unlockCasesBtn && casesPinInput) {
+  unlockCasesBtn.addEventListener("click", unlockCasesWithPin);
+  casesPinInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") unlockCasesWithPin();
+  });
+}
+
+if (lockCasesBtn) {
+  lockCasesBtn.addEventListener("click", () => {
+    lockCasesView();
+    statusEl.textContent = "Cases locked";
   });
 }
 
@@ -648,19 +761,20 @@ runWizardBtn.addEventListener("click", async () => {
     }
 
     statusEl.textContent = "Step 4/5: Seeding agent escrow...";
+    const encName = `${file.name}.enc`;
     const escrowOk = await seedCaseEscrow({
       caseId: registeredCaseId,
       label: caseLabel,
       evidenceHash: hash,
       keyBase64,
       ivBase64,
+      storageUri: `./${encName}`,
     });
     log.push(escrowOk
       ? `4. Saved Case #${registeredCaseId} ("${caseLabel}") to agent escrow`
       : "4. Warning: Agent bridge unreachable — escrow not saved");
 
     statusEl.textContent = "Step 5/5: Saving to site/...";
-    const encName = `${file.name}.enc`;
     const saved = await publishToSiteFolder(encName, encryptedBytes, hash, keyBase64);
     if (!saved) {
       downloadBytes(encryptedBytes, encName);
@@ -675,7 +789,9 @@ runWizardBtn.addEventListener("click", async () => {
     log.push("   Downloaded wrapped-key.json");
 
     if (caseLabelInput) caseLabelInput.value = "";
-    await loadCases();
+    if (casesUnlockMode === "real") {
+      await loadCases();
+    }
 
     wizardOutput.classList.add("wizard-ok");
     wizardOutput.textContent = log.join("\n");
@@ -758,7 +874,7 @@ document.querySelectorAll(".side-tab").forEach((btn) => {
     document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
     btn.classList.add("active");
     document.getElementById(btn.dataset.tab).classList.add("active");
-    if (btn.dataset.tab === "tabVault") {
+    if (btn.dataset.tab === "tabVault" && casesUnlockMode === "real") {
       loadCases();
     }
   });
@@ -828,4 +944,4 @@ refreshQueueCount();
 if (contractInput.value.trim()) {
   refreshContractUI();
 }
-loadCases();
+lockCasesView();

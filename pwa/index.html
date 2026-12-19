@@ -168,11 +168,24 @@
         </div>
 
         <div class="card">
-          <div class="card-head" style="display: flex; align-items: center; justify-content: space-between;">
+          <div class="card-head" style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
             <h2>Cases &amp; Selective Release</h2>
-            <button id="refreshCasesBtn" type="button" class="btn btn-outline btn-sm">Refresh</button>
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <button id="refreshCasesBtn" type="button" class="btn btn-outline btn-sm hidden">Refresh</button>
+              <button id="lockCasesBtn" type="button" class="btn btn-ghost btn-sm hidden">Lock</button>
+            </div>
           </div>
-          <div id="casesList" class="output-box" style="margin-top: 8px;">
+
+          <div id="casesPinGate" style="margin-top: 8px;">
+            <p class="muted" style="margin: 0 0 8px;">Enter your check-in PIN to view stored files and flip release switches.</p>
+            <div class="inline-row">
+              <input id="casesPinInput" type="password" inputmode="numeric" maxlength="8" placeholder="Enter check-in PIN" />
+              <button id="unlockCasesBtn" type="button" class="btn btn-primary">Unlock Cases</button>
+            </div>
+            <p id="casesPinError" class="error-text hidden" style="margin-top: 6px;"></p>
+          </div>
+
+          <div id="casesList" class="output-box hidden" style="margin-top: 8px;">
             <span class="muted">No cases registered yet.</span>
           </div>
         </div>

@@ -46,6 +46,15 @@ async function registerCaseOnChain({ rpcUrl, contractAddress, evidenceHash, rele
   return { txHash: receipt.hash, caseId: nextCaseId };
 }
 
+async function toggleCaseReleaseOnChain({ rpcUrl, contractAddress, caseId, enabled }) {
+  const provider = new ethers.JsonRpcProvider(rpcUrl);
+  const ownerSigner = await provider.getSigner(0);
+  const contract = new ethers.Contract(contractAddress, DMS_ABI, ownerSigner);
+  const tx = await contract.setCaseReleaseEnabled(BigInt(caseId), Boolean(enabled));
+  const receipt = await tx.wait();
+  return { txHash: receipt.hash };
+}
+
 async function sendSignedCheckIn({ rpcUrl, contractAddress, nonce, deadline, duress, v, r, s }) {
   const provider = new ethers.JsonRpcProvider(rpcUrl);
   const sender = await provider.getSigner(0);

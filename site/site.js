@@ -1,7 +1,9 @@
 const SITE_ABI = [
   "function getStage() view returns (uint8)",
   "function lastCheckIn() view returns (uint256)",
-  "function evidenceHash() view returns (bytes32)"
+  "function evidenceHash() view returns (bytes32)",
+  "function caseCount() view returns (uint256)",
+  "function cases(uint256) view returns (bytes32 evidenceHash, bool releaseEnabled, bool exists)"
 ];
 
 const STAGE_NAMES = ["SAFE", "ALERT", "RELEASED"];
@@ -22,6 +24,7 @@ const publicDecryptBtn = document.getElementById("publicDecryptBtn");
 const verifyStatus = document.getElementById("verifyStatus");
 
 let currentOnChainHash = ZERO_HASH;
+let onChainCasesByHash = new Map();
 
 function setStageBadge(stage) {
   stageBadge.className = "stage-badge";
@@ -106,50 +109,64 @@ async function loadReleaseManifest(stage) {
       return;
     }
     const manifest = await res.json();
-    const files = Array.isArray(manifest.files)
+    const allFiles = Array.isArray(manifest.files)
       ? manifest.files
       : manifest.fileName
       ? [manifest]
       : [];
 
-    if (files.length === 0) {
-      fileListOutput.textContent = "No encrypted files published yet.";
-    } else {
-      fileListOutput.innerHTML = "";
-      files.forEach((item) => {
-        const row = document.createElement("div");
-        row.style.display = "flex";
-        row.style.justifyContent = "space-between";
-        row.style.alignItems = "center";
-        row.style.gap = "8px";
-        row.style.padding = "6px 0";
+    // Filter strictly to on-chain ARMED cases (hides VAULT ONLY and old unmatched files)
+    const releasedFiles = allFiles
+      .map((item) => {
+        const hashKey = (item.evidenceHash || "").toLowerCase();
+        const onChain = onChainCasesByHash.get(hashKey);
+        if (!onChain || !onChain.releaseEnabled) return null;
+        return { ...item, caseId: onChain.caseId };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.caseId - b.caseId);
 
-        const link = document.createElement("a");
-        link.href = item.fileUrl;
-        link.download = item.fileName;
-        link.textContent = item.fileName;
-
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.textContent = "Decrypt & Download";
-        btn.style.width = "auto";
-        btn.style.margin = "0";
-        btn.style.padding = "6px 12px";
-        btn.style.fontSize = "12px";
-        btn.addEventListener("click", () => decryptFromManifestItem(item));
-
-        row.appendChild(link);
-        if (item.keyBase64) row.appendChild(btn);
-        fileListOutput.appendChild(row);
-      });
+    if (releasedFiles.length === 0) {
+      fileListOutput.textContent = "No armed cases released.";
+      publishedKeyOutput.textContent = "No armed keys released.";
+      publicKeyInput.value = "";
+      return;
     }
 
-    const latestKey = (files[0] && files[0].keyBase64) || manifest.keyBase64;
-    if (latestKey) {
-      publishedKeyOutput.textContent = latestKey;
-      if (!publicKeyInput.value.trim()) {
-        publicKeyInput.value = latestKey;
-      }
+    fileListOutput.innerHTML = "";
+    releasedFiles.forEach((item) => {
+      const row = document.createElement("div");
+      row.style.display = "flex";
+      row.style.justifyContent = "space-between";
+      row.style.alignItems = "center";
+      row.style.gap = "8px";
+      row.style.padding = "6px 0";
+
+      const link = document.createElement("a");
+      link.href = item.fileUrl;
+      link.download = item.fileName;
+      link.textContent = `Case #${item.caseId} — ${item.fileName}`;
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = "Decrypt & Download";
+      btn.style.width = "auto";
+      btn.style.margin = "0";
+      btn.style.padding = "6px 12px";
+      btn.style.fontSize = "12px";
+      btn.addEventListener("click", () => decryptFromManifestItem(item));
+
+      row.appendChild(link);
+      if (item.keyBase64) row.appendChild(btn);
+      fileListOutput.appendChild(row);
+    });
+
+    const firstKey = releasedFiles[0].keyBase64;
+    if (firstKey) {
+      publishedKeyOutput.textContent = firstKey;
+      publicKeyInput.value = firstKey;
+    } else {
+      publishedKeyOutput.textContent = "—";
     }
   } catch (err) {
     console.error("Manifest load failed:", err);
@@ -172,6 +189,23 @@ async function refreshSite() {
     const stage = STAGE_NAMES[stageNum] || "UNKNOWN";
     const lastUnix = Number(await contract.lastCheckIn());
     currentOnChainHash = await contract.evidenceHash();
+
+    // Load all on-chain cases keyed by evidenceHash
+    onChainCasesByHash = new Map();
+    try {
+      const total = Number(await contract.caseCount());
+      for (let i = 0; i < total; i++) {
+        const c = await contract.cases(i);
+        if (c.exists) {
+          onChainCasesByHash.set(String(c.evidenceHash).toLowerCase(), {
+            caseId: i,
+            releaseEnabled: Boolean(c.releaseEnabled),
+          });
+        }
+      }
+    } catch (caseErr) {
+      console.warn("Could not load on-chain cases:", caseErr);
+    }
 
     setStageBadge(stage);
     lastCheckInOutput.textContent = lastUnix
